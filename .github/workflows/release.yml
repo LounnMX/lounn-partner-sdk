@@ -1,0 +1,123 @@
+# Release workflow
+#
+# Trigger: pushing a tag vX.Y.Z that points to a commit on main whose
+# package.json version is X.Y.Z (see "Releasing" in README.md).
+#
+# What it does:
+#   1. Runs lint, tests and the build on the tagged commit.
+#   2. Creates a build commit on top of the tagged commit that adds dist/
+#      (dist/ stays gitignored on main) and force-moves the tag to it, so
+#      https://cdn.jsdelivr.net/gh/LounnMX/lounn-partner-sdk@vX.Y.Z/dist/partner-sdk.min.js
+#      resolves. main itself is never modified.
+#   3. Creates the GitHub Release (after the tag is final) with both bundles
+#      attached and their SRI hashes in the notes.
+#
+# Re-running the workflow is safe: if the tag already points to a build commit
+# on top of the original commit, it is reused instead of rebuilt.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # move the tag and create the release
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Verify tag, version and branch
+        run: |
+          version="${TAG#v}"
+          pkg_version="$(node -p "require('./package.json').version")"
+          if [ "$pkg_version" != "$version" ]; then
+            echo "::error::Tag $TAG does not match package.json version $pkg_version."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag $TAG must point to a commit on main."
+            exit 1
+          fi
+          if ! grep -q "^## \[$version\]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no section for $version."
+            exit 1
+          fi
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+      - name: Commit dist/ and move the tag to the build commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          tagged="$(git rev-parse "refs/tags/$TAG^{commit}")"
+          if [ "$tagged" = "$GITHUB_SHA" ]; then
+            git add --force dist/partner-sdk.min.js dist/partner-sdk.esm.js dist/types
+            git commit --quiet -m "chore(release): build $TAG"
+            git tag --force --annotate "$TAG" -m "$TAG"
+            git push --force origin "refs/tags/$TAG"
+            echo "Tag $TAG moved to build commit $(git rev-parse HEAD)."
+          elif [ "$(git rev-parse "$tagged^")" = "$GITHUB_SHA" ] && git cat-file -e "$tagged:dist/partner-sdk.min.js"; then
+            echo "Tag $TAG already points to build commit $tagged; reusing its dist/."
+            rm -rf dist
+            git checkout "$tagged" -- dist
+          else
+            echo "::error::Tag $TAG points to an unexpected commit ($tagged)."
+            exit 1
+          fi
+
+      - name: Write release notes
+        run: |
+          version="${TAG#v}"
+          {
+            awk -v v="$version" '/^## \[/ { p = index($0, "[" v "]") > 0; next } p' CHANGELOG.md
+            echo
+            echo "### Install"
+            echo
+            echo '```html'
+            echo "<script src=\"https://cdn.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${TAG}/dist/partner-sdk.min.js\""
+            echo "  integrity=\"sha384-$(openssl dgst -sha384 -binary dist/partner-sdk.min.js | openssl base64 -A)\""
+            echo '  crossorigin="anonymous"></script>'
+            echo '```'
+            echo
+            echo "### Subresource Integrity"
+            echo
+            for f in dist/partner-sdk.min.js dist/partner-sdk.esm.js; do
+              echo "- \`$(basename "$f")\`: \`sha384-$(openssl dgst -sha384 -binary "$f" | openssl base64 -A)\`"
+            done
+          } > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+
+      - name: Create or update the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/partner-sdk.min.js dist/partner-sdk.esm.js --clobber
+          else
+            gh release create "$TAG" dist/partner-sdk.min.js dist/partner-sdk.esm.js \
+              --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag
+          fi
