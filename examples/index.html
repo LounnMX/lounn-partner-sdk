@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lounn partner widget example</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 0 auto; max-width: 960px; padding: 24px 16px; color: #1f2933; }
+      #lounn-widget { border: 1px solid #d9dee5; border-radius: 8px; overflow: hidden; }
+      #log { background: #f5f7fa; border-radius: 8px; font: 13px/1.5 ui-monospace, monospace; min-height: 3em; padding: 12px; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>Lounn partner widget</h1>
+    <p>
+      Replace <code>data-client-id</code> with your organization's client id. The widget only
+      loads on origins that Lounn enabled for your organization, so with the placeholder id or
+      on <code>localhost</code> it shows an error screen (or is blocked by the browser).
+    </p>
+
+    <div id="lounn-widget"></div>
+
+    <h2>Events</h2>
+    <div id="log"></div>
+
+    <!--
+      Built locally with `npm run build`. In production use the pinned jsDelivr URL:
+      https://cdn.jsdelivr.net/gh/LounnMX/lounn-partner-sdk@vX.Y.Z/dist/partner-sdk.min.js
+      (plus the integrity hash from the release notes and crossorigin="anonymous").
+    -->
+    <script
+      src="../dist/partner-sdk.min.js"
+      data-client-id="00000000-0000-0000-0000-000000000000"
+      data-container="#lounn-widget"
+      data-primary-color="#0055FF"
+      data-partner-name="Example Partner"
+    ></script>
+
+    <script>
+      const log = document.getElementById('log');
+      const write = (name, detail) => {
+        log.textContent += new Date().toLocaleTimeString() + '  ' + name + '  ' + JSON.stringify(detail) + '\n';
+      };
+      ['ready', 'company.created', 'offer.accepted', 'offer.declined', 'session.expired'].forEach((name) => {
+        document.addEventListener('lounn-partner:' + name, (event) => write(name, event.detail));
+      });
+
+      // Programmatic alternative (remove the data-* attributes above first):
+      // const widget = LounnPartner.mount({
+      //   container: '#lounn-widget',
+      //   clientId: '00000000-0000-0000-0000-000000000000',
+      //   theme: { primaryColor: '#0055FF', partnerName: 'Example Partner' },
+      //   onReady: (info) => write('ready', info),
+      //   onEvent: (name, data) => write(name, data),
+      // });
+    </script>
+  </body>
+</html>
