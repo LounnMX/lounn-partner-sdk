@@ -102,6 +102,14 @@ jobs:
             echo
             echo "### Install"
             echo
+            echo "Recommended: the major alias, always the latest ${TAG%%.*}.x, **without** integrity (its bytes change on every release):"
+            echo
+            echo '```html'
+            echo "<script src=\"https://cdn.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${version%%.*}/dist/partner-sdk.min.js\"></script>"
+            echo '```'
+            echo
+            echo "Exact version with Subresource Integrity, for strict security policies:"
+            echo
             echo '```html'
             echo "<script src=\"https://cdn.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${TAG}/dist/partner-sdk.min.js\""
             echo "  integrity=\"sha384-$(openssl dgst -sha384 -binary dist/partner-sdk.min.js | openssl base64 -A)\""
@@ -126,3 +134,14 @@ jobs:
             gh release create "$TAG" dist/partner-sdk.min.js dist/partner-sdk.esm.js \
               --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag
           fi
+
+      # Partners load the major alias (@1) without integrity; jsDelivr caches its resolution for up to
+      # 12h, so purge it to serve this release now. Browsers that already have it may keep theirs
+      # (max-age 7 days). A failed purge only delays the rollout: warn, do not fail the release.
+      - name: Purge the jsDelivr major alias
+        run: |
+          major="${TAG#v}"; major="${major%%.*}"
+          for f in partner-sdk.min.js partner-sdk.esm.js; do
+            url="https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${major}/dist/${f}"
+            if curl -fsS --retry 3 "$url"; then echo; else echo "::warning::Could not purge ${url}"; fi
+          done
