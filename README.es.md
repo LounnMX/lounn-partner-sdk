@@ -33,9 +33,7 @@ El SDK es un script pequeño y sin dependencias (unos 5 KB minificado, 2.5 KB gz
 <div id="lounn-widget"></div>
 
 <script
-  src="https://cdn.jsdelivr.net/gh/LounnMX/lounn-partner-sdk@v1.0.0/dist/partner-sdk.min.js"
-  integrity="sha384-..."
-  crossorigin="anonymous"
+  src="https://cdn.jsdelivr.net/gh/LounnMX/lounn-partner-sdk@1/dist/partner-sdk.min.js"
   data-client-id="TU-CLIENT-ID"
   data-container="#lounn-widget"
   data-primary-color="#0055FF"
@@ -50,16 +48,28 @@ El SDK es un script pequeño y sin dependencias (unos 5 KB minificado, 2.5 KB gz
 </script>
 ```
 
-Fija siempre una versión exacta (`@vX.Y.Z`). El hash `integrity` de cada versión se
-publica en las notas de su [GitHub Release](https://github.com/LounnMX/lounn-partner-sdk/releases).
+`@1` siempre sirve la última `1.x` publicada (nunca una `2.x` que rompa tu integración), así
+que recibes las correcciones sin tocar tu página. **No** le pongas `integrity`: sus bytes
+cambian en cada publicación y el navegador lo bloquearía. jsDelivr actualiza `@1` minutos
+después de cada release (el release lo purga), pero un navegador que ya lo cargó puede
+conservar su copia hasta 7 días.
+
+Si tu política de seguridad exige [Subresource Integrity](https://developer.mozilla.org/es/docs/Web/Security/Subresource_Integrity),
+fija una versión exacta, que nunca cambia; su hash `integrity` se publica en las notas de su
+[GitHub Release](https://github.com/LounnMX/lounn-partner-sdk/releases):
+
+```html
+<script src="https://cdn.jsdelivr.net/gh/LounnMX/lounn-partner-sdk@v1.0.0/dist/partner-sdk.min.js"
+  integrity="sha384-..." crossorigin="anonymous"></script>
+```
+
 Si omites `data-container`, el widget se inserta justo después de la etiqueta script.
 
 ### Etiqueta script (programático)
 
 ```html
 <div id="lounn-widget"></div>
-<script src="https://cdn.jsdelivr.net/gh/LounnMX/lounn-partner-sdk@v1.0.0/dist/partner-sdk.min.js"
-  integrity="sha384-..." crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/gh/LounnMX/lounn-partner-sdk@1/dist/partner-sdk.min.js"></script>
 <script>
   const widget = LounnPartner.mount({
     container: '#lounn-widget',
@@ -77,7 +87,7 @@ Si omites `data-container`, el widget se inserta justo después de la etiqueta s
 ### Módulo ES
 
 ```js
-import { mount } from 'https://cdn.jsdelivr.net/gh/LounnMX/lounn-partner-sdk@v1.0.0/dist/partner-sdk.esm.js';
+import { mount } from 'https://cdn.jsdelivr.net/gh/LounnMX/lounn-partner-sdk@1/dist/partner-sdk.esm.js';
 
 const widget = mount({
   container: document.getElementById('lounn-widget'),
@@ -139,8 +149,9 @@ Versiones futuras pueden agregar eventos, así que ignora los que no manejes.
   mostrarlo en otro sitio. El widget también valida el origen que lo embebe y solo le envía mensajes a él.
 - **Sin secretos en la página.** El client id es público. Los usuarios se autentican dentro
   del iframe y su sesión vive en el almacenamiento del iframe, nunca expuesta a tu página.
-- **Subresource Integrity.** Usa el hash `integrity` de las notas del release para que el
-  navegador rechace un archivo modificado.
+- **Subresource Integrity (opcional).** El `@1` recomendado confía en lo que Lounn publique.
+  Para que el navegador rechace cualquier archivo que no hayas verificado, fija `@vX.Y.Z` con el
+  hash `integrity` de sus notas de release.
 - **De la página al widget.** En esta versión el SDK no envía mensajes al widget.
 
 ¿Encontraste una vulnerabilidad? Consulta [SECURITY.md](SECURITY.md).
@@ -153,7 +164,8 @@ Versiones actuales de Chrome, Edge, Firefox y Safari (ES2017).
 
 El SDK sigue [Semantic Versioning](https://semver.org/lang/es/). Cada release es un tag de git
 `vX.Y.Z` que contiene los archivos compilados de `dist/`, servidos por jsDelivr en
-`https://cdn.jsdelivr.net/gh/LounnMX/lounn-partner-sdk@vX.Y.Z/dist/partner-sdk.min.js`.
+`https://cdn.jsdelivr.net/gh/LounnMX/lounn-partner-sdk@vX.Y.Z/dist/partner-sdk.min.js`
+(inmutable). `@1` (o `@1.2` para una línea menor) resuelve al último tag que coincida.
 `dist/` no se versiona en `main`. Consulta el [CHANGELOG.md](CHANGELOG.md).
 
 El SDK y el widget usan un protocolo versionado (`version: 1`); los cambios incompatibles
@@ -181,7 +193,8 @@ repositorio por HTTP (por ejemplo `python3 -m http.server 8080`) y abre
    ```
 3. El [workflow de release](.github/workflows/release.yml) valida la versión, corre las
    pruebas, compila, agrega `dist/` en un commit de build encima del commit etiquetado, mueve
-   el tag a ese commit y crea el GitHub Release con ambos archivos y sus hashes SRI.
+   el tag a ese commit, crea el GitHub Release con ambos archivos y sus hashes SRI, y purga la
+   caché de jsDelivr del alias `@<mayor>` para que sirva la versión nueva.
 
 Crea el tag con git (no desde la página de Releases) y no muevas ni borres un tag
 publicado: jsDelivr guarda en caché los archivos de un tag de forma permanente.
